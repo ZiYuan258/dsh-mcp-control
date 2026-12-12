@@ -1,6 +1,6 @@
 # 项目状态
 
-**当前版本：1.2.1**
+**当前版本：1.2.2**
 **状态：** 已在本机桌面 profile 上安装并实测运行
 **上游：** [`dsh-mcp-toggle`](https://www.npmjs.com/package/dsh-mcp-toggle) v1.0.1（已停更）
 
@@ -65,6 +65,57 @@ HMR 侧也照旧：`dsh-hmr@0.2.2-rc.2` 仍在 `watchConfig` 里监听
 `settings.section` 里**没有** `mcp-control`（座位在侧栏，互斥成立）；loader 条目
 `include:mcp-control`（patchId `mcp-control`）在 `Config.listConfigs` 里可见。
 **结论：无需适配，代码零改动。**）
+｜ DSH **0.2.2-rc.5** ✅（2026-11-19 复验：`app.asar` 209,083,008 B，`app.asar.unpacked` 里仍然只有
+原生依赖，`@deepseek-ai` 的 338 个包全在 asar 内，所以复验继续走 `ELECTRON_RUN_AS_NODE=1`。
+**三个依赖模块与 rc.2 基线逐字节相同**——`cordis-plugin-include` 1.1.0 仍是 23265 B
+`067dbc75da6d18e2`、`cordis-plugin-loader` 1.1.0 仍是 28635 B `4f0a93a1ef5bb09b`、
+`dsh-mcp-client` 0.2.2-rc.5 仍是 59920 B `879b2364e2856362`（即 rc.2 那次传输生命周期重写之后，
+上游再没动过它）。`dsh-hmr`（61063 B `d4990a34a9874f94`）、`dsh-app-boot`（227100 B
+`a8d2138bb274bd98`）、`dsh-tools`（27559 B `bf71a6ce1e95c5df`）三个也逐字节未变，
+`watchConfig` 仍监听 `[profile.patchPath, join(profile.home, 'cordis.patch.yml')]`，
+补丁层顺序仍是 bundle → profile → home → overlays——安装/卸载「写补丁文件即热生效」的路径成立。
+实测：**153/153 测试通过**；`GET /` 401、`GET /mcp-control/api` 200；`?view=calls` / `?view=scan` /
+`?view=catalog&q=filesystem` 三个新视图全 200；live 快照 `panelEntry: sidebar` 跨重启存活、
+`orphaned: []`、三个 server 的 `inFile` 判定正确（home 层 rea/atta `true`、profile 层
+`windows-mcp-bridge` `false`）；真实 applier dry-run → `warnings: 0`、`row resolved: YES`、
+`disabled: true`、`name`/`config` 原样、home patch 逐字节未变、二次 toggle 恰好一行 override；
+四个槽位 live：`sidebar.panellist` 的 `mcp-control` order 21 active、`main` 键 `mcp-control` active、
+`plugins.bundle.config` 键 `dsh-mcp-control` active、`settings.section` 里**没有** `mcp-control`
+（座位在侧栏，互斥成立）。**结论：无需适配，代码零改动。**
+rc.5 顺带确认了两件上游动向，都不要求本插件改代码：① 新增 `@deepseek-ai/dsh-mcp-manager`
+（Service 包，`ctx.mcpManager`，见「已知边界」）② `@deepseek-ai/dsh-mcp-resources` 的三个共享工具
+`list_mcp_resources` / `list_mcp_resource_templates` / `read_mcp_resource` **不带 `mcp__` 前缀**，
+所以本插件的 `summarizeSchemas` 天然不计入它们，不会把宿主工具误算成某个服务器的开销。）
+｜ DSH **0.3.0-rc.1** ✅（2026-12-12 复验：minor 跳变。`app.asar` 209,083,008 B → 243,496,048 B，
+asar 内 `@deepseek-ai` 338 → 392 个包。两个 Cordis 模块再跳一次大版本：`cordis-plugin-include`
+**1.1.0 → 1.2.0**（23265 B → 32012 B）、`cordis-plugin-loader` **1.1.0 → 1.2.0**（28635 B → 39511 B），
+`dsh-mcp-client` **0.2.2-rc.5 → 0.3.0-rc.1**（59920 B → 118497 B）。
+**公开契约仍然没变**：`applyPatches` 仍以 `applyEntryPatches` 导出，`routeJournal` / `PatchIndex` /
+`Entry#update` / `EntryTree#commit` 都在，`publicToolName` 仍是 `` `mcp__${serverName}__${rawName}` ``，
+`SERVER_NAME_PATTERN` 仍是 `/^[A-Za-z0-9_-]{1,32}$/`，`syncTools → listTools({cacheMode:"refresh"}) →
+ctx.tools.register` 的急切全量注册与 disposer 注销路径原样（「关掉=真注销」的前提未变）。
+**两处真变化，一处要改代码：**
+① `ctx.tools.schemas()` **被删除**，换成 `ctx.tools.getAll(scope?)`，返回 `ToolDefinition[]`
+（`ToolDefinition extends ToolSchema`，`name` / `description` / `parameters` 字段一致，
+`parameters` 本来就是 lossless JSON，不需要再投影）。本插件原来那句
+`typeof tools.schemas === 'function'` 守卫不报错、只静默降级成 0——**面板还在、数字全成 0**，
+比崩掉更难发现。已改成优先 `getAll()`、保留 `schemas()` 作旧版兜底，
+`dsh.requires` 同步改成 `ctx.tools.getAll`，README×2 与 `docs-parity` 的共享事实串一起改。
+② `applyPatches` 的返回值从数组变成 `{ data, index }`（`PatchIndex` 构造签名从 `(patches)` 变成
+`(owners, keys)`，`entry(id)` / `key(id, key)` / `fileOwned` 语义未变）。本插件**运行时不 import 它**，
+只有 `dev/artifacts/.verify-applier.js` 受影响，已改成读 `.data`。
+③ 行为变化但不用改代码：`dsh-host-webserver` 新增 `webserver/authorize` 鉴权，**未声明 `auth` 的路由
+默认 `required`**，于是 `GET /mcp-control/api` 从 200 变成 401（`/nonexistent-xyz` 仍 404，说明路由
+照样注册上了）。鉴权实现在 `dsh-client-connection`：`isTrustedApiRequest` 只查 Host（回环/绑定地址/
+可信列表）、`sec-fetch-site` 不是 `cross-site`、Origin 同源，**与路径无关**；凭证走
+`connection.authentication` 的 cookie。浏览器同源 `fetch` 默认 `credentials: same-origin` 会带 cookie，
+所以面板自身不受影响；受影响的是用 `curl` 验收的手法（现在要用进程内路由探针）。
+实测：`getAll()` 路径经进程内路由探针验证 → `mcpToolCount: 2`、`mcpSchemaBytes: 177`、
+`mcpEstTokens: 44`，非 `mcp__` 的 `read` 未计入，per-server 与总计一致；四个视图与六个 POST 动作
+全部按预期；真实 applier dry-run → `warnings: 0`、`row resolved: YES`、`disabled: true`、
+`name`/`config` 原样、home patch 逐字节未变、二次 toggle 恰好一行 override；**153/153 测试通过**；
+四个槽位 live 与 loader 条目 `include:mcp-control` 状态不变；`$DSH_HOME/cordis.patch.yml`
+sha256 全程未变。**结论：需适配一处（`tools.getAll`），已完成。**）
 
 ---
 
@@ -108,6 +159,19 @@ HMR 侧也照旧：`dsh-hmr@0.2.2-rc.2` 仍在 `watchConfig` 里监听
   `- insert:` 块与对应覆盖行。宿主的行一个字节不动。
 - **客户端半冷加载**：改 `client.js` 后要重新 `add` 并硬刷新页面。
   宿主的 HMR 只跟踪它自己的 patch 文件，不跟踪本插件目录里的源码。
+- **不接管上游 0.2.2 起的 `ctx.mcpManager`。** DSH 0.2.2 起自带
+  `@deepseek-ai/dsh-mcp-manager`（Service 包，`ctx.mcpManager`）：它从 `Config.servers`（设置页驱动的
+  volatile 配置）与插件 `register()` 两个来源维护一队 `dsh-mcp-client` 实例，提供运行时状态、
+  `restart` / `probe` / `watch`。**它管的是"运行中的实例"，本插件管的是"补丁文件里的行"**——
+  后者才是 `git diff` 看得见、重启后仍在、卸载后不留痕的那份真相。两者可以并存（同一份
+  home 补丁照样被 `dsh-hmr` 监听并 reconcile），但本插件不会把自己装的服务器登记到
+  manager 的 volatile 配置里：那会让同一件事有两个权威，其中一个还落在 `$DSH_HOME` 之外看不见。
+  ⚠️ 两者共用同一个 `serverName` 命名空间：`dsh-mcp-client` 的重复名检查按 **scope** 记账
+  （`scopeOf(ctx) ?? ctx.root`，见 `lib/index.js:1473-1479`），manager 的实例经
+  `ownerContext.plugin(McpClient, …)` 挂在 manager 的 fiber 下也是 root scope——所以同一个
+  `serverName` 两边各写一次，后挂的那个会抛
+  `mcp-client: serverName "x" is already in use by another mcp-client instance`。
+  复制配置时要改 `serverName`，不能只改 id。
 
 ## 与本机环境的关系
 
@@ -120,6 +184,19 @@ HMR 侧也照旧：`dsh-hmr@0.2.2-rc.2` 仍在 `watchConfig` 里监听
   本机当前是 `link:`（`readlinkSync` 可验），所以改源码立刻到位，
   但宿主侧的 ESM 缓存仍需重启 DSH 才重新求值——见 `AGENTS.md` 的 Install / reload。
 - 被实测的服务器 `rea` 是 HOME 层的一行 `@deepseek-ai/dsh-mcp-client`。
+
+## 1.2.2 为什么是这个号
+
+补丁位 +1（`RELEASING.md` 的表格：`index.js` 行为变化、`package.json` 的 `dsh.requires` 变化 →
+补丁位 +1）。这一版只做一件事：让 token 估算在 DSH 0.3.0 上恢复工作。
+
+0.3.0 删掉了 `ctx.tools.schemas()`，换成语义等价但名字不同的 `ctx.tools.getAll()`。原来的守卫
+`typeof tools.schemas === 'function'` 不会报错，只是静默返回 0——面板照常打开、每个服务器都显示
+`0 个工具 / 0 token`，和一个真的没有工具的服务器长得一模一样。**这种"看起来正常"的降级比崩掉更难
+发现**，所以现在优先 `getAll()`、保留 `schemas()` 作旧版兜底，一个构建同时跑在两代宿主上。
+
+HTTP API、补丁语义、开关行为、安装/卸载、调用记录、四个视图全部一字未改，测试数仍是 153，
+所以是补丁号而不是 minor。
 
 ## 1.2.1 为什么是这个号
 

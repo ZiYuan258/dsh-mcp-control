@@ -5,8 +5,8 @@
  *
  * What it does that the original does not:
  *   1. Prices every MCP server in context tokens, measured from the *model-facing*
- *      projection (ctx.tools.schemas()), so you can see that a 200-tool server costs
- *      ~180k tokens per request before you decide to turn it off.
+ *      projection (ctx.tools.getAll(), the ToolDefinition list), so you can see that a
+ *      200-tool server costs ~180k tokens per request before you decide to turn it off.
  *   2. Reports which patch layer each row lives in (home / profile / bundle), because
  *      the home layer outranks the profile layer and that determines where a
  *      `disabled:` override must be written to actually win.
@@ -441,10 +441,19 @@ async function buildSnapshot(ctx) {
   const rows = listMcpEntries(loader)
 
   let costs = { byServer: new Map(), totalToolCount: 0, totalBytes: 0, totalEstTokens: 0 }
+  // DSH 0.2.x exposed the projection as `tools.schemas()`; 0.3.0 replaced it with
+  // `tools.getAll()`, whose ToolDefinition already carries name / description / parameters.
+  // Prefer the current one and keep the old as a fallback, so one build runs on both.
   const tools = ctx.get('tools')
-  if (tools && typeof tools.schemas === 'function') {
+  const readTools =
+    typeof tools?.getAll === 'function'
+      ? () => tools.getAll()
+      : typeof tools?.schemas === 'function'
+        ? () => tools.schemas()
+        : null
+  if (readTools) {
     try {
-      costs = summarizeSchemas(tools.schemas())
+      costs = summarizeSchemas(readTools())
     } catch (error) {
       ctx.logger?.warn?.(`mcp-control: could not read tool schemas: ${String(error?.message ?? error)}`)
     }

@@ -22,7 +22,7 @@ single request**. The heavier the server, the more it costs:
 |---|---|---|---|
 | `rea` (measured on this machine) | 207 | 766,054 B | **~191K tokens** |
 
-That is not an estimate; it is what the panel reads back from `ctx.tools.schemas()`.
+That is not an estimate; it is what the panel reads back from `ctx.tools.getAll()`.
 Inside a 320K-token prefix, one server owns three fifths of it — which decides whether
 a request can carry anything else at all.
 
@@ -123,7 +123,7 @@ Measured on this machine (desktop profile, server `rea`):
 | After disable | `enabled: false`, `fiberPhase: null` (fiber disposed), **`tools: 0`**, `estTokens: 0` |
 | After re-enable | `enabled: true`, `fiberPhase: active`, `tools: 207`, `estTokens: 191514` |
 
-`tools: 0` is the point: it comes from `ctx.tools.schemas()`, the table of what is
+`tools: 0` is the point: it comes from `ctx.tools.getAll()`, the table of what is
 **actually registered right now**. It is not this plugin's own accounting — it is the
 tool service's answer.
 

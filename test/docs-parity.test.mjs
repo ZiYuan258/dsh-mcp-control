@@ -103,7 +103,7 @@ test('README 中英结构对齐且共享事实一致', () => {
     'applyEntryPatches',
     'upsertDisabled',
     // 机制证据。
-    'ctx.tools.schemas()',
+    'ctx.tools.getAll()',
     'syncTools',
     'ctx.tools.register',
     'EntryTree.update',

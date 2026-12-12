@@ -20,7 +20,7 @@ DSH 的 MCP 服务器是**常驻成本**。服务器连接后，它每个工具�
 |---|---|---|---|
 | `rea`（本机实测） | 207 | 766,054 B | **~191K token** |
 
-这不是估算，是面板读 `ctx.tools.schemas()` 得到的实测值。
+这不是估算，是面板读 `ctx.tools.getAll()` 得到的实测值。
 在 320K token 的前缀里，它一个人占了六成——决定了一轮请求还能不能塞下别的。
 
 本插件给你一个面板，做六件事：
@@ -100,7 +100,7 @@ loader: Entry#update({disabled:true})
 | 关闭后 | `enabled: false`，`fiberPhase: null`（fiber 已销毁），**`tools: 0`**，`estTokens: 0` |
 | 重开后 | `enabled: true`，`fiberPhase: active`，`tools: 207`，`estTokens: 191514` |
 
-`tools: 0` 是关键——它读的是 `ctx.tools.schemas()`，即**当前真正注册在案**的工具表。
+`tools: 0` 是关键——它读的是 `ctx.tools.getAll()`，即**当前真正注册在案**的工具表。
 不是本插件自己记的账，是问的工具服务本身。
 
 > 因此：**本插件不实现"隐藏但不注销"模式**。那种模式省不了 token，
